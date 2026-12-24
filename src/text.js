@@ -1,5 +1,6 @@
 // Turns text and a font into outlines in mm, y up, reading left to right.
 import * as opentype from 'opentype.js/dist/opentype.mjs';
+import ClipperLib from 'clipper-lib';
 
 /** Reads a TTF, OTF or WOFF file. */
 export function readFont(buffer) {
@@ -47,29 +48,89 @@ function loops(commands, k, dx, dy) {
   return out;
 }
 
+// ---------- bold, italic and underline ----------
+// Text is a string, or runs of it: [{ text, b, i, u }], where b, i and u mark bold, italic and underlined.
+const runsOf = text => (typeof text === 'string' ? [{ text }] : text);
+export const plain = text => runsOf(text).map(r => r.text).join('');
+/** The runs of each line. */
+export function splitLines(text) {
+  const lines = [[]];
+  for (const r of runsOf(text)) r.text.replace(/\r/g, '').split('\n').forEach((t, i) => { if (i) lines.push([]); if (t) lines.at(-1).push({ ...r, text: t }); });
+  return lines;
+}
+
+const SLANT = Math.tan(12 * Math.PI / 180);
+const BOLD = 0.028; // added to each side of a stroke, in heights of a capital M
+const UNDER = 0.1; // thickness of an underline, and the gap above it, in the same heights
+/**
+ * The best font for a run: a real bold or italic where there is one, and what is left to imitate.
+ * @param faces a font, or { regular, b, i, bi } where all but the first may be missing
+ */
+function faceFor(faces, { b, i }) {
+  if (faces.charToGlyph) return { font: faces, thicken: !!b, slant: !!i };
+  if (b && i && faces.bi) return { font: faces.bi };
+  if (b && faces.b) return { font: faces.b, slant: !!i };
+  if (i && faces.i) return { font: faces.i, thicken: !!b };
+  return { font: faces.regular, thicken: !!b, slant: !!i };
+}
+
+const C = ClipperLib, U = 1000;
+/** One letter's loops, cleaned so that outlines run one way and holes the other, then thickened and slanted. */
+function shape(loops, grow, cap, slant) {
+  const c = new C.Clipper(), clean = new C.Paths();
+  c.AddPaths(loops.map(p => p.map(([x, y]) => ({ X: Math.round(x * U), Y: Math.round(y * U) }))), C.PolyType.ptSubject, true);
+  c.Execute(C.ClipType.ctUnion, clean, C.PolyFillType.pftNonZero, C.PolyFillType.pftNonZero);
+  let out = clean;
+  if (grow) {
+    const o = new C.ClipperOffset(3, 0.02 * U); out = new C.Paths();
+    o.AddPaths(clean, C.JoinType.jtMiter, C.EndType.etClosedPolygon);
+    o.Execute(out, grow * U);
+  }
+  // Thickening also adds height, so squeeze it back to between the same lines.
+  const squeeze = cap / (cap + 2 * grow);
+  return out.map(p => p.map(q => { const y = grow ? (q.Y / U + grow) * squeeze : q.Y / U; return [q.X / U + grow + (slant ? y * SLANT : 0), y]; }));
+}
+
 /**
  * Lays out one stamp's text.
+ * @param faces a font, or { regular, b, i, bi }
+ * @param text a string, or runs of it marked bold, italic or underlined
  * @returns {{lines: number[][][][], missing: string[]}} the loops of each line, and characters the font lacks
  */
-export function layout(font, text, { letterSize, lineSpacing, align }) {
-  const { all, cap } = capitals(font), k = letterSize / all, pitch = lineSpacing * cap * k;
-  const missing = new Set(), rows = [];
-  text.replace(/\r/g, '').replace(/\t/g, '    ').split('\n').forEach((line, row) => {
-    const chars = [...line.normalize('NFC')], shapes = []; let x = 0, before = null;
-    const space = font.charToGlyph(' ').advanceWidth || font.unitsPerEm / 4;
-    for (const c of chars) {
-      if (/\s/.test(c)) { x += space; before = null; continue; }
-      if (!has(font, c)) { missing.add(c); before = null; continue; }
-      const g = font.charToGlyph(c);
-      if (before) x += font.getKerningValue(before, g) || 0;
-      shapes.push(...loops(g.path.commands, k, x * k, -row * pitch));
-      x += g.advanceWidth; before = g;
+export function layout(faces, text, { letterSize, lineSpacing, align }) {
+  const base = faces.charToGlyph ? faces : faces.regular, { all, cap: capUnits } = capitals(base);
+  const cap = capUnits * letterSize / all; // mm
+  const missing = new Set(), rows = [], made = new Map(); let down = 0;
+  for (const line of splitLines(text)) {
+    const chars = line.flatMap(r => { const face = faceFor(faces, r); return [...r.text.replace(/\t/g, '    ').normalize('NFC')].map(c => ({ c, u: !!r.u, key: `${!!r.b}${!!r.i}`, ...face })); });
+    const shapes = [], bars = []; let x = 0, before = null, lead = 0, trail = 0, inked = false;
+    for (const { c, u, key, font, thicken, slant } of chars) {
+      // Every version of a font is set at the same scale, so they line up.
+      const k = letterSize / all * base.unitsPerEm / font.unitsPerEm, from = x, grow = thicken ? BOLD * cap : 0;
+      if (/\s/.test(c)) {
+        x += (font.charToGlyph(' ').advanceWidth || font.unitsPerEm / 4) * k; before = null;
+        if (!u) { if (!inked) lead += x - from; trail += x - from; }
+      } else if (!has(font, c)) { missing.add(c); before = null; continue; }
+      else {
+        const g = font.charToGlyph(c), id = key + c;
+        if (before?.key === key) x += (font.getKerningValue(before.g, g) || 0) * k;
+        if (!made.has(id)) made.set(id, shape(loops(g.path.commands, k, 0, 0), grow, cap, slant));
+        for (const p of made.get(id)) shapes.push(p.map(([a, b]) => [a + x, b - down]));
+        x += g.advanceWidth * k + 2 * grow; before = { key, g }; inked = true; trail = 0;
+      }
+      if (u) { // carries on from the last letter's line, if there is one
+        if (bars.at(-1)?.[1] === from) bars.at(-1)[1] = x; else bars.push([from, x]);
+        inked = true; trail = 0;
+      }
     }
-    if (!shapes.length) return;
+    const top = -down - UNDER * cap;
+    for (const [a, b] of bars) shapes.push([[a, top - UNDER * cap], [b, top - UNDER * cap], [b, top], [a, top]]);
+    down += lineSpacing * cap + (bars.length ? 2 * UNDER * cap : 0); // room for the underline
+    if (!shapes.length) continue;
     // The line reaches from its first ink to its last, plus any spaces typed at either end.
-    const xs = shapes.flat().map(p => p[0]), at = s => s.length * space * k;
-    rows.push({ shapes, x0: xs.reduce((a, b) => Math.min(a, b)) - at(line.match(/^\s*/)[0]), x1: xs.reduce((a, b) => Math.max(a, b)) + at(line.match(/\s*$/)[0]) });
-  });
+    const xs = shapes.flat().map(p => p[0]);
+    rows.push({ shapes, x0: xs.reduce((a, b) => Math.min(a, b)) - lead, x1: xs.reduce((a, b) => Math.max(a, b)) + trail });
+  }
   const place = { left: r => -r.x0, center: r => -(r.x0 + r.x1) / 2, right: r => -r.x1 }[align];
   return { lines: rows.map(r => { const dx = place(r); return r.shapes.map(s => s.map(([x, y]) => [x + dx, y])); }), missing: [...missing] };
 }

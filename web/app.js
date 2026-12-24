@@ -1,9 +1,10 @@
 import { zipSync } from 'fflate';
 import { OPTIONS, TYPES, ALIGN, STYLES, applies, DEFAULT_TYPE, DEFAULT_MIRROR, defaultFor, normalize } from '../src/options.js';
-import { layout } from '../src/text.js';
+import { layout, splitLines, plain } from '../src/text.js';
 import { toStl } from '../src/stl.js';
 import { SIZE, GROUPS } from './controls.js';
 import { createFontList } from './font-list.js';
+import { createEditor } from './editor.js';
 import { createPopup } from './popup.js';
 import { drawPreview } from './drawing.js';
 import { createModelView } from './model.js';
@@ -25,15 +26,17 @@ $('groups').innerHTML = GROUPS.map(([title, fields]) => `<fieldset><legend>${tit
 // ---------- state ----------
 // Each type keeps its own settings, because their defaults differ.
 const fresh = type => ({ align: 'center', style: 'flat', mirror: DEFAULT_MIRROR[type], ...Object.fromEntries(Object.keys(OPTIONS).map(id => [id, defaultFor(id, type) ?? defaultFor(id, DEFAULT_TYPE)])) });
-let page = { text: "POTTER'S\nCHOICE", each: 'all', type: DEFAULT_TYPE, font: '', all: Object.fromEntries(TYPES.map(t => [t, fresh(t)])) };
-let font = null;
+let page = { text: [{ text: "POTTER'S\nCHOICE" }], each: 'all', type: DEFAULT_TYPE, font: '', all: Object.fromEntries(TYPES.map(t => [t, fresh(t)])) };
+let font = null; // { regular, b, i, bi }, all but the first where there is one
 let stamps = []; // { name, lines }
 let models = null; // one for each stamp, once made
 
 function restore() {
   try {
     const d = JSON.parse(localStorage.getItem(STORE));
-    for (const k of ['text', 'font']) if (typeof d[k] === 'string') page[k] = d[k];
+    if (typeof d.font === 'string') page.font = d.font;
+    if (typeof d.text === 'string') page.text = [{ text: d.text }]; // saved before text had bold and italic
+    else if (Array.isArray(d.text) && d.text.every(r => typeof r?.text === 'string')) page.text = d.text.map(({ text, b, i, u }) => ({ text, b: !!b, i: !!i, u: !!u }));
     if (TYPES.includes(d.type)) page.type = d.type;
     if (['all', 'line'].includes(d.each)) page.each = d.each;
     for (const t of TYPES) for (const k in page.all[t]) if (typeof d.all[t][k] === typeof page.all[t][k]) page.all[t][k] = d.all[t][k];
@@ -49,7 +52,6 @@ const tidy = v => (Number.isFinite(v) ? +v.toFixed(2) : '');
 const several = () => page.each === 'line';
 function render() {
   const s = page.all[page.type];
-  if ($('text') !== document.activeElement) $('text').value = page.text;
   for (const [name, value] of [['type', page.type], ['each', page.each], ['align', s.align], ['style', s.style]]) document.querySelector(`[name=${name}][value=${value}]`).checked = true;
   for (const id in OPTIONS) {
     if ($(id) !== document.activeElement) $(id).value = tidy(s[id]);
@@ -57,8 +59,8 @@ function render() {
     if (range !== document.activeElement) range.value = s[id];
   }
   $('mirror').checked = s.mirror;
-  const lines = !several() && page.text.trim().includes('\n');
-  for (const f of document.querySelectorAll('[data-field]')) f.hidden = !applies(f.dataset.field, page.type, s.style) || (f.dataset.field === 'lineSpacing' && !lines);
+  const lines = !several() && plain(page.text).trim().includes('\n');
+  for (const f of document.querySelectorAll('[data-field]')) if (OPTIONS[f.dataset.field]) f.hidden = !applies(f.dataset.field, page.type, s.style) || (f.dataset.field === 'lineSpacing' && !lines);
   $('align').hidden = !lines;
   for (const g of $('groups').children) g.hidden = !g.querySelector('[data-field]:not([hidden])');
   $('mirror-hint').textContent = page.type === 'letters'
@@ -96,16 +98,16 @@ function stop(why) {
 
 function update() {
   remember();
-  const s = page.all[page.type], names = page.text.replace(/\r/g, '').split('\n').filter(t => t.trim());
+  const s = page.all[page.type], texts = several() ? splitLines(page.text).filter(t => plain(t).trim()) : plain(page.text).trim() ? [page.text] : [];
   models = null; turn++; queued = null; clearTimeout(timer); stamps = [];
   $('save').disabled = true; $('model').classList.add('stale');
   if (font) try {
     const options = normalize({ ...s, type: page.type }), missing = new Set();
-    if (several() && names.length > MOST) throw Error(`That is ${names.length} stamps. Make up to ${MOST} at a time.`);
-    for (const name of several() ? names : names.length ? [page.text] : []) {
-      const l = layout(font, name, options);
+    if (texts.length > MOST) throw Error(`That is ${texts.length} stamps. Make up to ${MOST} at a time.`);
+    for (const text of texts) {
+      const l = layout(font, text, options);
       l.missing.forEach(c => missing.add(c));
-      if (l.lines.length) stamps.push({ name, lines: l.lines });
+      if (l.lines.length) stamps.push({ name: plain(text), lines: l.lines });
     }
     if (!stamps.length && !missing.size) throw Error('Type some text to make a stamp.');
     problem(missing.size ? `This font has no ${[...missing].join(' ')}` : '');
@@ -170,7 +172,7 @@ async function download() {
 $('form').addEventListener('submit', e => { e.preventDefault(); download(); });
 $('form').addEventListener('input', ({ target: t }) => {
   const id = t.dataset.id || (t.type === 'radio' ? t.name : t.id), s = page.all[page.type];
-  if (['text', 'each', 'type'].includes(id)) page[id] = t.value;
+  if (['each', 'type'].includes(id)) page[id] = t.value;
   else if (id in s) s[id] = t.type === 'checkbox' ? t.checked : t.type === 'radio' ? t.value : t.value === '' ? NaN : +t.value;
   else return;
   update();
@@ -193,4 +195,5 @@ addEventListener('dragover', e => { if (e.dataTransfer.types.includes('Files')) 
 addEventListener('drop', e => { const f = e.dataTransfer.files[0]; depth = 1; drag(false); if (f) { e.preventDefault(); fonts.add(f); } });
 
 restore(); render();
+createEditor($('text'), $('marks'), runs => { page.text = runs; update(); }).write(page.text);
 fonts.start(page.font);

@@ -19,8 +19,14 @@
 <form id="form">
   <div id="fields">
     <fieldset>
-      <legend><label for="text">Text</label></legend>
-      <textarea id="text" rows="3" spellcheck="false" autocomplete="off"></textarea>
+      <legend id="text-label">Text</legend>
+      <div id="marks" data-field="marks" role="toolbar" aria-label="Letter style">
+        <button type="button" data-mark="b" aria-pressed="false" aria-label="Bold" title="Bold (Ctrl+B)"><b>B</b></button>
+        <button type="button" data-mark="i" aria-pressed="false" aria-label="Italic" title="Italic (Ctrl+I)"><i>I</i></button>
+        <button type="button" data-mark="u" aria-pressed="false" aria-label="Underline" title="Underline (Ctrl+U)"><u>U</u></button>
+        <span class="hint">Select letters, then choose.</span>
+      </div>
+      <div id="text" contenteditable="true" role="textbox" aria-multiline="true" aria-labelledby="text-label" spellcheck="false"></div>
       <div class="seg">
         <label><input type="radio" name="each" value="all">One stamp</label>
         <label><input type="radio" name="each" value="line">One stamp per line</label>

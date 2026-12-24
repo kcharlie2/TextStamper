@@ -68,6 +68,12 @@ const PICTURES = {
     const v = side(type, { ...s, style: 'balloon' }, 'puff');
     return [SIDE, 'How far the tops swell up. At 100% a stroke is half a circle, so its curve is as tall as half its width.', v.out + tall(v.right + 16, v.Y(v.top), v.Y(v.top - v.rise), v.last ? v.last + 3 : v.X(7.5) + 3, 'Puffiness', `${f(s.puff)}%`)];
   },
+  marks: () => {
+    const name = (x, t) => text(x, 145, t, 'sub', 'middle');
+    return [TOP, 'Select any letters and press a button, or press one before you type. A font without its own bold or italic has it made by thickening or slanting the letters. An underlined line gets a little more room below it.',
+      word(65, 100, 'Clay', 44, 'hot heavy') + name(65, 'Bold') + `<g transform="translate(180 100) skewX(-12) translate(-180 -100)">${word(180, 100, 'Clay', 44, 'hot')}</g>` + name(180, 'Italic')
+      + word(295, 100, 'Clay', 44, 'hot') + rect(250, 111, 340, 116, 'hot') + name(295, 'Underline')];
+  },
   letterSize: s => [TOP, 'The height all the capitals fit in, from the lowest point to the highest. Letters like g and p reach lower.', word(110, 130, 'ABC', 88, 'hot') + tall(215, 130 - 63, 130, 200, 'Letter height', mm(s.letterSize))],
   lineSpacing: s => { const p = Math.min(Math.max(s.lineSpacing, 0.3), 3.2) * 29; return [TOP, 'The distance from one line to the next, compared with the height of a capital M.', word(100, 60, 'ONE', 40) + word(100, 60 + p, 'TWO', 40) + tall(170, 60, 60 + p, 150, 'Line spacing', `${f(s.lineSpacing)}×`)]; },
   align: s => { const x = { left: 90, center: 180, right: 270 }[s.align], a = { left: 'start', center: 'middle', right: 'end' }[s.align]; return [TOP, 'Where shorter lines sit. Spaces typed at the start or end of a line also move it.', path(`M${x} 20V170`, 'ext') + word(x, 85, 'POTTER', 44, 'hot', a) + word(x, 140, 'CO', 44, 'hot', a)]; },
@@ -78,7 +84,7 @@ const PICTURES = {
   lowerExtrude: s => { const v = side('stamp', s, 'lowerExtrude'); return [SIDE, s.lowerExtrude > 0 ? 'How far the text stands out on the back, where you read it while stamping.' : 'At 0 the back is flat and blank.', v.out + tall(v.right + 16, v.Y(v.L), v.Y(0), v.right + 3, 'Text on the back', mm(s.lowerExtrude))]; },
   lowerBorder: s => { const v = side('stamp', s, 'lowerBorder'), e = Math.min(s.lowerBorder, v.half); return [SIDE, s.lowerBorder > 0 ? 'The rim around the back. It shows the edge of the stamp and holds the plate up while it prints.' : 'At 0 there is no rim, so the edge of the plate prints over thin air.', v.out + wide(Math.max(24, v.Y(v.top) - 14), v.X(v.half - e), v.right, v.Y(v.L + v.B), 'Border', mm(s.lowerBorder))]; },
 };
-const NAMES = { stamp: 'Stamp', letters: 'Letters only', align: 'Alignment', style: 'Style', mirror: 'Mirror left to right' };
+const NAMES = { stamp: 'Stamp', letters: 'Letters only', align: 'Alignment', style: 'Style', marks: 'Bold, italic and underline', mirror: 'Mirror left to right' };
 
 export const hasPicture = id => id in PICTURES;
 

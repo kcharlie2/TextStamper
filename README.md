@@ -9,7 +9,9 @@ Either one can have **balloon** letters: rounded like a foil balloon cut in half
 
 ## Website
 
-A page to type the text, choose a font, set everything with sliders, see the stamp at its finished size and download the STL. **One stamp per line** makes a whole list at once and downloads a zip. Nothing is sent anywhere.
+A page to type the text, choose a font, set everything with sliders, see the stamp at its finished size and download the STL. Any letters can be **bold**, *italic* or underlined. **One stamp per line** makes a whole list at once and downloads a zip. Nothing is sent anywhere.
+
+Bold and italic use the font's own versions where the page has them (the italics of Arimo, Nunito, Playfair Display and Courier Prime, and the installed relatives of a font from this computer). Otherwise the letters are thickened or slanted.
 
 Fonts: 15 come with the site, a TTF, OTF or WOFF file can be uploaded or dropped on the page, and Chrome and Edge on a computer can list the installed ones.
 
@@ -49,11 +51,12 @@ const bytes = toStl(model.positions);   // model.notes holds any warnings
 | File | Job |
 | --- | --- |
 | `src/options.js` | Every setting, its default and its smallest value. |
-| `src/text.js` | Reads a font and lays out text as outlines. |
+| `src/text.js` | Reads a font and lays out text as outlines, with bold, italic and underline. |
 | `src/geometry.js` | Outlines to a closed solid, and warnings about thin strokes and gaps. |
 | `src/balloon.js` | The rounded surface of balloon letters. |
 | `src/stl.js` | Writes the STL. |
 | `web/app.js` | The page: state, updating and downloading. |
+| `web/editor.js` | The text box, with its bold, italic and underline buttons. |
 | `web/font-list.js`, `web/fonts.js` | The font picker, and the fonts that come with the site. |
 | `web/drawing.js`, `web/model.js` | The flat preview and the 3D view. |
 | `web/guide.js`, `web/popup.js` | The picture that explains each input. |
