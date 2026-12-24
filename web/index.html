@@ -1,0 +1,82 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Clay text stamp maker</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="description" content="Turn text into a 3D-printable stamp for clay.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%232342c7'/%3E%3Cpath d='M8 8h16v5h-5.5v12h-5V13H8z' fill='%23fff'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="./style.css">
+</head>
+<body>
+<header><h1>Clay text stamp maker</h1></header>
+
+<section id="drawing" aria-label="Flat preview">
+  <svg id="flat" role="img" aria-label="Your text at its finished size"></svg>
+  <p class="caption" id="caption"></p>
+</section>
+
+<form id="form">
+  <div id="fields">
+    <fieldset>
+      <legend><label for="text">Text</label></legend>
+      <textarea id="text" rows="3" spellcheck="false" autocomplete="off"></textarea>
+      <div class="seg">
+        <label><input type="radio" name="each" value="all">One stamp</label>
+        <label><input type="radio" name="each" value="line">One stamp per line</label>
+      </div>
+      <p class="note" id="problem" role="alert" hidden></p>
+    </fieldset>
+    <fieldset>
+      <legend>Make a</legend>
+      <div class="seg">
+        <label><input type="radio" name="type" value="stamp">Stamp</label>
+        <label><input type="radio" name="type" value="letters">Letters only</label>
+      </div>
+      <p class="hint">Point at or tap any input to see what it changes.</p>
+    </fieldset>
+    <fieldset>
+      <legend>Font</legend>
+      <div class="files">
+        <label class="btn main">Upload font<input type="file" id="file" accept=".ttf,.otf,.woff"></label>
+        <button type="button" id="local" hidden>Fonts on this computer</button>
+      </div>
+      <input type="search" id="search" placeholder="Find a font" aria-label="Find a font" hidden>
+      <div id="fonts" role="radiogroup" aria-label="Font"></div>
+    </fieldset>
+    <fieldset>
+      <legend>Size</legend>
+      <div id="size"></div>
+      <div id="align">
+        <p class="lead">Alignment</p>
+        <div class="seg">
+          <label><input type="radio" name="align" value="left">Left</label>
+          <label><input type="radio" name="align" value="center">Center</label>
+          <label><input type="radio" name="align" value="right">Right</label>
+        </div>
+      </div>
+      <div class="check"><label for="mirror">Mirror left to right</label><input type="checkbox" id="mirror"></div>
+      <p class="hint" id="mirror-hint"></p>
+    </fieldset>
+    <div id="groups"></div>
+    <button type="button" id="reset">Reset these settings</button>
+  </div>
+  <div id="bar"><button type="submit" class="btn main" id="save" disabled>Download STL</button></div>
+</form>
+
+<section id="model" aria-label="3D model">
+  <div id="stage"></div>
+  <p id="empty">Your 3D model will show here.</p>
+  <div id="result" hidden>
+    <div role="status"><p id="dims"></p><p id="state"></p><ul id="notes"></ul></div>
+    <div class="files"><button type="button" id="front">Stamping side</button><button type="button" id="back">Back</button></div>
+  </div>
+</section>
+<div id="guide" role="tooltip" hidden>
+  <h2 id="guide-title"></h2><p id="guide-view"></p>
+  <div id="guide-art"></div>
+  <p id="guide-text"></p>
+</div>
+<script type="module" src="./app.js"></script>
+</body>
+</html>
