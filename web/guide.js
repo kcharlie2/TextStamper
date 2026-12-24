@@ -62,11 +62,11 @@ const PICTURES = {
   style: (s, type) => {
     const v = side(type, s, 'extrudeHeight'), puffed = s.style === 'balloon';
     return [SIDE, !puffed ? 'Flat on top with straight sides.' : type === 'stamp' ? 'The letters end in a rounded top, like half a foil balloon, so they press rounded letters into the clay. The back stays flat and readable.'
-      : 'Puffed up like a foil balloon cut in half: widest at the flat bottom, rounded over the top. Wider strokes rise higher.', v.out + text(v.right + 14, v.Y((v.L + v.B + v.top) / 2) + 5, puffed ? 'Balloon' : 'Flat')];
+      : 'Puffed up like a foil balloon cut in half: widest at the flat bottom, rounded over the top. The middle of every stroke is the same height.', v.out + text(v.right + 14, v.Y((v.L + v.B + v.top) / 2) + 5, puffed ? 'Balloon' : 'Flat')];
   },
   puff: (s, type) => {
     const v = side(type, { ...s, style: 'balloon' }, 'puff');
-    return [SIDE, 'How far the tops swell up. At 100% a stroke is half a circle, so its curve is as tall as half its width.', v.out + tall(v.right + 16, v.Y(v.top), v.Y(v.top - v.rise), v.last ? v.last + 3 : v.X(7.5) + 3, 'Puffiness', `${f(s.puff)}%`)];
+    return [SIDE, 'How far the tops swell up. At 100% a typical stroke is half a circle, as tall as half its width. All strokes rise to the same height.', v.out + tall(v.right + 16, v.Y(v.top), v.Y(v.top - v.rise), v.last ? v.last + 3 : v.X(7.5) + 3, 'Puffiness', `${f(s.puff)}%`)];
   },
   marks: () => {
     const name = (x, t) => text(x, 145, t, 'sub', 'middle');

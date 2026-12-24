@@ -35,7 +35,7 @@ function box(ps) {
 const rect = ({ x0, y0, x1, y1 }) => [[x0, y0], [x1, y0], [x1, y1], [x0, y1]].map(([X, Y]) => ({ X, Y }));
 const grow = (b, m) => ({ x0: b.x0 - m, y0: b.y0 - m, x1: b.x1 + m, y1: b.y1 + m });
 // Closes hairline gaps and pinch points, and drops needless vertices.
-const tidy = (ps, r) => union(C.Clipper.CleanPolygons(offset(offset(ps, r), -r), 5).filter(p => p.length > 2 && Math.abs(C.Clipper.Area(p)) > 0.005 * U * U));
+const tidy = (ps, r) => union(C.Clipper.CleanPolygons(offset(offset(ps, r), -r), 2).filter(p => p.length > 2 && Math.abs(C.Clipper.Area(p)) > 0.005 * U * U));
 
 const FINE = 0.8; // about two passes of a common printer nozzle
 function printNotes(lines, text) {
@@ -96,7 +96,7 @@ function skin(text, foot, o) {
   };
 
   let top;
-  const round = o.style === 'balloon' ? balloon(text, o.puff / 100, (ps, mm) => offset(ps, -mm)) : null;
+  const round = o.style === 'balloon' ? balloon(text, o.puff / 100) : null;
   const rise = round ? round.points.reduce((m, q) => Math.max(m, q.z), 0) : 0, outline = round ? round.outline : text;
   // The letters from one height up: straight sides, then a flat or rounded top.
   const letters = (from, height) => {

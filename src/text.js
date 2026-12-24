@@ -26,13 +26,12 @@ export function capitals(font) {
   return { all: y1 - y0, cap: m > 0 && Number.isFinite(m) ? m : y1 - y0 };
 }
 
-// A glyph's curves as closed loops of points. `k` is mm per font unit.
-const TOL = 0.015; // mm
-function loops(commands, k, dx, dy) {
+// A glyph's curves as closed loops of points, at most `tol` mm off. `k` is mm per font unit.
+function loops(commands, k, tol) {
   const out = []; let cur = [], x = 0, y = 0;
-  const put = (px, py) => { cur.push([px * k + dx, py * k + dy]); x = px; y = py; };
+  const put = (px, py) => { cur.push([px * k, py * k]); x = px; y = py; };
   const end = () => { if (cur.length > 2) out.push(cur); cur = []; };
-  const count = (...d) => Math.min(60, Math.max(1, Math.ceil(Math.sqrt(Math.max(...d) * k / TOL / 4))));
+  const count = (...d) => Math.min(60, Math.max(1, Math.ceil(Math.sqrt(Math.max(...d) * k / tol / 4))));
   for (const c of commands) {
     if (c.type === 'M') { end(); put(c.x, c.y); }
     else if (c.type === 'L') put(c.x, c.y);
@@ -97,7 +96,8 @@ function shape(loops, grow, cap, slant) {
  * @param text a string, or runs of it marked bold, italic or underlined
  * @returns {{lines: number[][][][], missing: string[]}} the loops of each line, and characters the font lacks
  */
-export function layout(faces, text, { letterSize, lineSpacing, align }) {
+export function layout(faces, text, { letterSize, lineSpacing, align, style }) {
+  const tol = style === 'balloon' ? Math.min(0.015, letterSize * 0.00015) : 0.015; // mm; the rounded surface shows finer steps
   const base = faces.charToGlyph ? faces : faces.regular, { all, cap: capUnits } = capitals(base);
   const cap = capUnits * letterSize / all; // mm
   const missing = new Set(), rows = [], made = new Map(); let down = 0;
@@ -114,7 +114,7 @@ export function layout(faces, text, { letterSize, lineSpacing, align }) {
       else {
         const g = font.charToGlyph(c), id = key + c;
         if (before?.key === key) x += (font.getKerningValue(before.g, g) || 0) * k;
-        if (!made.has(id)) made.set(id, shape(loops(g.path.commands, k, 0, 0), grow, cap, slant));
+        if (!made.has(id)) made.set(id, shape(loops(g.path.commands, k, tol), grow, cap, slant));
         for (const p of made.get(id)) shapes.push(p.map(([a, b]) => [a + x, b - down]));
         x += g.advanceWidth * k + 2 * grow; before = { key, g }; inked = true; trail = 0;
       }

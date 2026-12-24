@@ -5,7 +5,7 @@ Turns text into a 3D-printable stamp for clay (STL, in mm).
 - **stamp**: the text stands up from a plate, backwards, so it presses the right way round. The same text stands out on the back inside a border, readable, so you can see where you are stamping.
 - **letters only**: just the letters, for signs and shelf lettering.
 
-Either one can have **balloon** letters: rounded like a foil balloon cut in half, widest at the bottom. On a stamp the rounded tops sit on straight sides, up to the letter depth.
+Either one can have **balloon** letters: rounded like a foil balloon cut in half, widest at the bottom, with every stroke rising to the same height. On a stamp the rounded tops sit on straight sides, up to the letter depth.
 
 ## Website
 
@@ -31,7 +31,7 @@ npm run build    # writes the finished site to dist/
 | Letter height (span of all the capitals) | 10 mm | 80 mm |
 | Line spacing (in heights of a capital M) | 1.2 | 1.2 |
 | Letter depth (not for balloon letters on their own) | 6 mm | 6.3 mm |
-| Puffiness (balloon style; 100% is half a circle across a stroke) | 100% | 100% |
+| Puffiness (balloon style; 100% is half a circle across a typical stroke) | 100% | 100% |
 | Plate thickness | 2 mm | |
 | Space around the text | 2 mm | |
 | Height of the text on the back | 1 mm | |

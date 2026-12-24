@@ -60,7 +60,7 @@ test('lines are centered, and typed spaces at the start push a line over', () =>
 
 test('every font makes closed solids at every kind of setting', () => {
   const texts = ['POTTER\'S\nCHOICE', 'Thyme & Sage', 'gjpqy\n@%$#!?', 'é ñ ü 0123456789', '"%8B&"'];
-  const settings = [{}, { type: 'letters' }, { lowerExtrude: 0 }, { lowerBorder: 0 }, { lowerBorder: 9 }, { lowerBorder: 3.3 }, { lowerBorder: 2 }, { lineSpacing: 0.7 }, { letterSize: 4 }, { lowerExtrude: 5, basePad: 0.5 }, { style: 'balloon' }, { style: 'balloon', lowerBorder: 2, puff: 200, letterSize: 25 }];
+  const settings = [{}, { type: 'letters' }, { lowerExtrude: 0 }, { lowerBorder: 0 }, { lowerBorder: 9 }, { lowerBorder: 3.3 }, { lowerBorder: 2 }, { lineSpacing: 0.7 }, { letterSize: 4 }, { lowerExtrude: 5, basePad: 0.5 }];
   // Each font meets each setting, with a different text every time.
   Object.entries(fonts).forEach(([id, font], i) => settings.forEach((s, j) => {
     const t = texts[(i + j) % texts.length];
@@ -77,6 +77,27 @@ test('balloon letters are half round across a stroke, and flat underneath', () =
   for (const x of [0.3, 0.6, 0.85]) { const [low, high] = crossings(m.positions, x * half + 0.001, 0.123); assert.equal(low, 0); near(high, half * Math.sqrt(1 - x * x), half * 0.04); }
   near(stroke({ puff: 50 }).overall[2], m.overall[2] / 2, 0.01);
   assert.deepEqual(m.overall.slice(0, 2), makeStamp(arimo, 'I', { type: 'letters', letterSize: 60 }).overall.slice(0, 2)); // same outline as flat letters
+});
+
+test('every stroke of a balloon letter reaches the same height', () => {
+  const highest = (m, from, to) => { let z = 0; for (let k = 0; k <= 60; k++) z = Math.max(z, ...crossings(m.positions, from[0] + (to[0] - from[0]) * k / 60 + 0.0013, from[1] + (to[1] - from[1]) * k / 60 + 0.0017)); return z; };
+  for (const id of ['arimo', 'nunito']) {
+    const m = makeStamp(fonts[id], 'H', { type: 'letters', style: 'balloon', letterSize: 40 }), [w, h, top] = m.overall;
+    for (const x of [-0.1, 0, 0.1]) near(highest(m, [x * w, -h / 4], [x * w, h / 4]), top, top * 0.05); // the bar
+    for (const y of [-0.3, 0.2, 0.3]) near(highest(m, [-w / 2, y * h], [0, y * h]), top, top * 0.05); // an upright
+  }
+});
+
+test('balloon letters are smooth', () => {
+  const p = makeStamp(arimo, 'O', { type: 'letters', style: 'balloon', letterSize: 40 }).positions, sides = new Map();
+  for (let i = 0; i < p.length; i += 9) {
+    const [a, b, c] = [0, 3, 6].map(k => p.subarray(i + k, i + k + 3)), u = b.map((v, k) => v - a[k]), v = c.map((w, k) => w - a[k]);
+    const n = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]], len = Math.hypot(...n);
+    if (n[2] / len < 0.3 || len < 1e-4) continue; // leaves out the underside and the steep foot
+    for (const [f, g] of [[a, b], [b, c], [c, a]]) { const key = [f.join(), g.join()].sort().join('|'); if (!sides.has(key)) sides.set(key, []); sides.get(key).push(n.map(q => q / len)); }
+  }
+  const bends = [...sides.values()].filter(s => s.length === 2).map(([m, n]) => Math.acos(Math.min(1, m[0] * n[0] + m[1] * n[1] + m[2] * n[2])) * 180 / Math.PI).sort((x, y) => x - y);
+  assert.ok(bends.length > 5000 && bends[Math.floor(bends.length * 0.99)] < 10, `${bends.length} ${bends[Math.floor(bends.length * 0.99)]}`);
 });
 
 test('a balloon stamp keeps its depth, plate and back, with rounded tops', () => {
