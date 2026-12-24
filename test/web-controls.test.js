@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { OPTIONS, TYPES, ALIGN, defaultFor } from '../src/index.js';
+import { OPTIONS, TYPES, ALIGN, STYLES, defaultFor } from '../src/index.js';
 import { SIZE, GROUPS } from '../web/controls.js';
 import { guide, hasPicture } from '../web/guide.js';
 
@@ -11,13 +11,13 @@ test('the website has a control for every setting', () => {
 });
 
 test('every input has a picture that can be drawn at any setting', () => {
-  for (const type of TYPES) {
-    const normal = { mirror: false, align: 'center', ...Object.fromEntries(Object.keys(OPTIONS).map(id => [id, defaultFor(id, type)])) };
+  for (const type of TYPES) for (const style of STYLES) {
+    const normal = { style, mirror: false, align: 'center', ...Object.fromEntries(Object.keys(OPTIONS).map(id => [id, defaultFor(id, type)])) };
     assert.ok(guide('', type, normal).svg.length > 400);
     const own = Object.keys(OPTIONS).filter(id => OPTIONS[id].types.includes(type));
-    for (const id of [...own, 'mirror', 'align']) {
+    for (const id of [...own, 'mirror', 'align', 'style']) {
       assert.ok(hasPicture(id), id);
-      for (const v of id === 'align' ? ALIGN : id === 'mirror' ? [true, false] : [defaultFor(id, type), OPTIONS[id].min, 40, 500, NaN, '']) {
+      for (const v of id === 'align' ? ALIGN : id === 'style' ? STYLES : id === 'mirror' ? [true, false] : [defaultFor(id, type), OPTIONS[id].min, 40, 500, NaN, '']) {
         const g = guide(id, type, { ...normal, [id]: v });
         assert.ok(g.title && g.sentence, id);
         assert.doesNotMatch(g.svg + g.sentence, /NaN|Infinity|undefined/, `${type} ${id} ${v}`);

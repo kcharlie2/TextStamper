@@ -1,5 +1,5 @@
 import { zipSync } from 'fflate';
-import { OPTIONS, TYPES, ALIGN, DEFAULT_TYPE, DEFAULT_MIRROR, defaultFor, normalize } from '../src/options.js';
+import { OPTIONS, TYPES, ALIGN, STYLES, applies, DEFAULT_TYPE, DEFAULT_MIRROR, defaultFor, normalize } from '../src/options.js';
 import { layout } from '../src/text.js';
 import { toStl } from '../src/stl.js';
 import { SIZE, GROUPS } from './controls.js';
@@ -24,7 +24,7 @@ $('groups').innerHTML = GROUPS.map(([title, fields]) => `<fieldset><legend>${tit
 
 // ---------- state ----------
 // Each type keeps its own settings, because their defaults differ.
-const fresh = type => ({ align: 'center', mirror: DEFAULT_MIRROR[type], ...Object.fromEntries(Object.keys(OPTIONS).map(id => [id, defaultFor(id, type) ?? defaultFor(id, DEFAULT_TYPE)])) });
+const fresh = type => ({ align: 'center', style: 'flat', mirror: DEFAULT_MIRROR[type], ...Object.fromEntries(Object.keys(OPTIONS).map(id => [id, defaultFor(id, type) ?? defaultFor(id, DEFAULT_TYPE)])) });
 let page = { text: "POTTER'S\nCHOICE", each: 'all', type: DEFAULT_TYPE, font: '', all: Object.fromEntries(TYPES.map(t => [t, fresh(t)])) };
 let font = null;
 let stamps = []; // { name, lines }
@@ -38,6 +38,7 @@ function restore() {
     if (['all', 'line'].includes(d.each)) page.each = d.each;
     for (const t of TYPES) for (const k in page.all[t]) if (typeof d.all[t][k] === typeof page.all[t][k]) page.all[t][k] = d.all[t][k];
     for (const t of TYPES) if (!ALIGN.includes(page.all[t].align)) page.all[t].align = 'center';
+    for (const t of TYPES) if (!STYLES.includes(page.all[t].style)) page.all[t].style = 'flat';
   } catch { /* first visit, or storage is off */ }
 }
 function remember() { try { localStorage.setItem(STORE, JSON.stringify(page)); } catch { /* storage is optional */ } }
@@ -49,7 +50,7 @@ const several = () => page.each === 'line';
 function render() {
   const s = page.all[page.type];
   if ($('text') !== document.activeElement) $('text').value = page.text;
-  for (const [name, value] of [['type', page.type], ['each', page.each], ['align', s.align]]) document.querySelector(`[name=${name}][value=${value}]`).checked = true;
+  for (const [name, value] of [['type', page.type], ['each', page.each], ['align', s.align], ['style', s.style]]) document.querySelector(`[name=${name}][value=${value}]`).checked = true;
   for (const id in OPTIONS) {
     if ($(id) !== document.activeElement) $(id).value = tidy(s[id]);
     const range = document.querySelector(`[data-id=${id}]`);
@@ -57,7 +58,7 @@ function render() {
   }
   $('mirror').checked = s.mirror;
   const lines = !several() && page.text.trim().includes('\n');
-  for (const f of document.querySelectorAll('[data-field]')) f.hidden = !OPTIONS[f.dataset.field].types.includes(page.type) || (f.dataset.field === 'lineSpacing' && !lines);
+  for (const f of document.querySelectorAll('[data-field]')) f.hidden = !applies(f.dataset.field, page.type, s.style) || (f.dataset.field === 'lineSpacing' && !lines);
   $('align').hidden = !lines;
   for (const g of $('groups').children) g.hidden = !g.querySelector('[data-field]:not([hidden])');
   $('mirror-hint').textContent = page.type === 'letters'
@@ -134,7 +135,7 @@ function show(result) {
   $('notes').replaceChildren(...notes.map(n => Object.assign(document.createElement('li'), { textContent: n })));
   $('result').hidden = false; $('empty').hidden = true; $('save').disabled = false;
   $('model').classList.remove('stale');
-  const shape = [page.type, many, Math.round(Math.log(w) * 4), Math.round(Math.log(h) * 4)].join();
+  const shape = [page.type, page.all[page.type].style, many, Math.round(Math.log(w) * 4), Math.round(Math.log(h) * 4)].join();
   view?.show(all, [w, h, z], { reframe: shape !== framed, back: side, recess: page.type === 'stamp' ? page.all.stamp.lowerExtrude : 0 }); // keep the angle while only details change
   framed = shape;
 }
@@ -143,14 +144,15 @@ function show(result) {
 const clean = s => s.trim().replace(/['"’“”]/g, '').replace(/[^\p{L}\p{N}_-]+/gu, '-').replace(/^-+|-+$/g, '').slice(0, 60) || 'text';
 async function download() {
   if (!models) return;
+  const kind = (page.all[page.type].style === 'balloon' ? 'balloon-' : '') + page.type;
   const used = new Set(), files = {};
   models.forEach((m, i) => {
-    const base = `${clean(stamps[i].name)}-${page.type}-${m.overall.slice(0, 2).map(Math.round).join('x')}mm`; let name = base;
+    const base = `${clean(stamps[i].name)}-${kind}-${m.overall.slice(0, 2).map(Math.round).join('x')}mm`; let name = base;
     for (let n = 2; used.has(name.toLowerCase()); n++) name = `${base}-${n}`;
     used.add(name.toLowerCase()); files[`${name}.stl`] = toStl(m.positions);
   });
   const names = Object.keys(files), one = names.length === 1;
-  const filename = one ? names[0] : `${page.type}-${names.length}.zip`, blob = new Blob([one ? files[names[0]] : zipSync(files)], { type: one ? 'model/stl' : 'application/zip' });
+  const filename = one ? names[0] : `${kind}-${names.length}.zip`, blob = new Blob([one ? files[names[0]] : zipSync(files)], { type: one ? 'model/stl' : 'application/zip' });
   if (window.claude?.use) { // when shown inside Claude, which handles downloads itself
     try {
       const downloads = await window.claude.use('downloads');

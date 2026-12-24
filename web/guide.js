@@ -24,17 +24,29 @@ const wide = (y, x0, x1, from, name, value) => path(`M${f(x0)} ${f(from)}V${f(y 
 
 // ---------- side view, sliced in half, as it is printed ----------
 function side(type, s, hot = '') {
-  const letters = type === 'letters', L = letters ? 0 : s.lowerExtrude, B = letters ? 0 : s.baseHeight, E = s.extrudeHeight, pad = letters ? 0 : s.basePad;
+  if (type === 'letters' && s.style === 'balloon') return domes(s, hot);
+  const letters = type === 'letters', L = letters ? 0 : s.lowerExtrude, B = letters ? 0 : s.baseHeight, pad = letters ? 0 : s.basePad;
+  const rise = s.style === 'balloon' ? 1.5 * s.puff / 100 : 0, wall = Math.max(0, s.extrudeHeight - rise), E = wall + rise; // a balloon top on straight sides
   const top = L + B + E, half = 9 + pad, k = Math.min(9, 118 / top, 100 / half), X = x => 118 + x * k, Y = z => 168 - z * k;
   const strokes = [[-9, -6], [-1.5, 1.5], [6, 9]], tone = id => (hot === id ? 'hot' : 'solid');
   let out = '';
-  for (const [a, b] of strokes) out += rect(X(a), Y(top), X(b), Y(L + B), tone('extrudeHeight')) + (letters ? '' : rect(X(a), Y(L), X(b), Y(0), tone('lowerExtrude')));
+  for (const [a, b] of strokes) {
+    out += rect(X(a), Y(L + B + wall), X(b), Y(L + B), tone('extrudeHeight'));
+    if (rise) out += path(`M${f(X(a))} ${f(Y(L + B + wall))}A${f(1.5 * k)} ${f(rise * k)} 0 0 1 ${f(X(b))} ${f(Y(L + B + wall))}Z`, hot === 'puff' ? 'hot' : tone('extrudeHeight'));
+    if (!letters) out += rect(X(a), Y(L), X(b), Y(0), tone('lowerExtrude'));
+  }
   if (!letters) {
     const edge = Math.min(s.lowerBorder, half);
     out += rect(X(-half), Y(L + B), X(half), Y(L), tone('baseHeight'));
     for (const d of [-1, 1]) out += rect(X(d * half), Y(L), X(d * (half - edge)), Y(0), tone('lowerBorder'));
   }
-  return { out, X, Y, L, B, E, top, half, right: X(half) };
+  return { out, X, Y, L, B, E, rise, top, half, right: X(half) };
+}
+// Balloon letters: each stroke is half an ellipse, half a circle at 100%.
+function domes(s, hot) {
+  const r = 2.4, rise = r * s.puff / 100, k = Math.min(13, 118 / rise), X = x => 118 + x * k, Y = z => 168 - z * k, lit = ['style', 'puff', 'extrudeHeight'].includes(hot);
+  const out = [-1, 0, 1].map(i => path(`M${f(X(i * 5.4 - r))} 168A${f(r * k)} ${f(rise * k)} 0 0 1 ${f(X(i * 5.4 + r))} 168Z`, lit ? 'hot' : 'solid')).join('');
+  return { out, X, Y, L: 0, B: 0, E: rise, rise, top: rise, half: 5.4 + r, right: X(5.4 + r), last: X(5.4) };
 }
 const SIDE = 'Side view, sliced in half';
 
@@ -47,17 +59,26 @@ const flipped = (x, y, t, size, cls) => `<g transform="translate(${2 * x} 0) sca
 const PICTURES = {
   stamp: s => { const { out, X, Y, L, B, top, right } = side('stamp', s, 'extrudeHeight'); return [SIDE, 'The text presses into the clay. The same text stands out on the back, the right way round, so you can see where you are stamping.', out + text(right + 14, Y((L + B + top) / 2) + 5, 'Presses the clay') + text(right + 14, Y((L + B) / 2) + 5, 'Back you can read')]; },
   letters: s => { const { out, right, Y, top } = side('letters', s, 'extrudeHeight'); return [SIDE, 'Just the letters, with no plate. Each one prints as its own piece.', out + text(right + 14, Y(top / 2) + 5, 'Letters')]; },
+  style: (s, type) => {
+    const v = side(type, s, 'extrudeHeight'), puffed = s.style === 'balloon';
+    return [SIDE, !puffed ? 'Flat on top with straight sides.' : type === 'stamp' ? 'The letters end in a rounded top, like half a foil balloon, so they press rounded letters into the clay. The back stays flat and readable.'
+      : 'Puffed up like a foil balloon cut in half: widest at the flat bottom, rounded over the top. Wider strokes rise higher.', v.out + text(v.right + 14, v.Y((v.L + v.B + v.top) / 2) + 5, puffed ? 'Balloon' : 'Flat')];
+  },
+  puff: (s, type) => {
+    const v = side(type, { ...s, style: 'balloon' }, 'puff');
+    return [SIDE, 'How far the tops swell up. At 100% a stroke is half a circle, so its curve is as tall as half its width.', v.out + tall(v.right + 16, v.Y(v.top), v.Y(v.top - v.rise), v.last ? v.last + 3 : v.X(7.5) + 3, 'Puffiness', `${f(s.puff)}%`)];
+  },
   letterSize: s => [TOP, 'The height all the capitals fit in, from the lowest point to the highest. Letters like g and p reach lower.', word(110, 130, 'ABC', 88, 'hot') + tall(215, 130 - 63, 130, 200, 'Letter height', mm(s.letterSize))],
   lineSpacing: s => { const p = Math.min(Math.max(s.lineSpacing, 0.3), 3.2) * 29; return [TOP, 'The distance from one line to the next, compared with the height of a capital M.', word(100, 60, 'ONE', 40) + word(100, 60 + p, 'TWO', 40) + tall(170, 60, 60 + p, 150, 'Line spacing', `${f(s.lineSpacing)}×`)]; },
   align: s => { const x = { left: 90, center: 180, right: 270 }[s.align], a = { left: 'start', center: 'middle', right: 'end' }[s.align]; return [TOP, 'Where shorter lines sit. Spaces typed at the start or end of a line also move it.', path(`M${x} 20V170`, 'ext') + word(x, 85, 'POTTER', 44, 'hot', a) + word(x, 140, 'CO', 44, 'hot', a)]; },
   mirror: s => [TOP, 'On, the stamp is backwards, so the pressed clay reads correctly.', (s.mirror ? flipped : word)(95, 105, 'Clay', 52, 'hot') + (s.mirror ? word : flipped)(265, 105, 'Clay', 52, 'solid') + arrow(162, 90, 196, 90, end) + text(95, 145, 'Stamp', 'name', 'middle') + text(265, 145, 'In the clay', 'sub', 'middle')],
-  extrudeHeight: (s, type) => { const v = side(type, s, 'extrudeHeight'); return [SIDE, type === 'stamp' ? 'How far the text stands up from the plate, so how deep it can press.' : 'How thick the letters are.', v.out + tall(v.right + 16, v.Y(v.top), v.Y(v.L + v.B), v.X(9) + 3, 'Letter depth', mm(s.extrudeHeight))]; },
+  extrudeHeight: (s, type) => { const v = side(type, s, 'extrudeHeight'); return [SIDE, type === 'stamp' ? (s.style === 'balloon' ? 'How far the letters stand up from the plate to the top of the curve. Letters that puff up more than this sit straight on the plate.' : 'How far the text stands up from the plate, so how deep it can press.') : 'How thick the letters are.', v.out + tall(v.right + 16, v.Y(v.top), v.Y(v.L + v.B), v.X(9) + 3, 'Letter depth', mm(s.extrudeHeight))]; },
   baseHeight: s => { const v = side('stamp', s, 'baseHeight'); return [SIDE, 'The plate that holds the letters together. A thicker one bends less.', v.out + tall(v.right + 16, v.Y(v.L + v.B), v.Y(v.L), v.right + 3, 'Plate thickness', mm(s.baseHeight))]; },
   basePad: s => { const v = side('stamp', s); return [SIDE, 'How far the plate reaches past the text on every side.', v.out + rect(v.X(9), v.Y(v.L + v.B), v.right, v.Y(v.L), 'hot') + wide(Math.max(24, v.Y(v.top) - 14), v.X(9), v.right, v.Y(v.L + v.B), 'Space', mm(s.basePad))]; },
   lowerExtrude: s => { const v = side('stamp', s, 'lowerExtrude'); return [SIDE, s.lowerExtrude > 0 ? 'How far the text stands out on the back, where you read it while stamping.' : 'At 0 the back is flat and blank.', v.out + tall(v.right + 16, v.Y(v.L), v.Y(0), v.right + 3, 'Text on the back', mm(s.lowerExtrude))]; },
   lowerBorder: s => { const v = side('stamp', s, 'lowerBorder'), e = Math.min(s.lowerBorder, v.half); return [SIDE, s.lowerBorder > 0 ? 'The rim around the back. It shows the edge of the stamp and holds the plate up while it prints.' : 'At 0 there is no rim, so the edge of the plate prints over thin air.', v.out + wide(Math.max(24, v.Y(v.top) - 14), v.X(v.half - e), v.right, v.Y(v.L + v.B), 'Border', mm(s.lowerBorder))]; },
 };
-const NAMES = { stamp: 'Stamp', letters: 'Letters only', align: 'Alignment', mirror: 'Mirror left to right' };
+const NAMES = { stamp: 'Stamp', letters: 'Letters only', align: 'Alignment', style: 'Style', mirror: 'Mirror left to right' };
 
 export const hasPicture = id => id in PICTURES;
 

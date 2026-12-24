@@ -60,13 +60,33 @@ test('lines are centered, and typed spaces at the start push a line over', () =>
 
 test('every font makes closed solids at every kind of setting', () => {
   const texts = ['POTTER\'S\nCHOICE', 'Thyme & Sage', 'gjpqy\n@%$#!?', 'é ñ ü 0123456789', '"%8B&"'];
-  const settings = [{}, { type: 'letters' }, { lowerExtrude: 0 }, { lowerBorder: 0 }, { lowerBorder: 9 }, { lowerBorder: 3.3 }, { lowerBorder: 2 }, { lineSpacing: 0.7 }, { letterSize: 4 }, { lowerExtrude: 5, basePad: 0.5 }];
+  const settings = [{}, { type: 'letters' }, { lowerExtrude: 0 }, { lowerBorder: 0 }, { lowerBorder: 9 }, { lowerBorder: 3.3 }, { lowerBorder: 2 }, { lineSpacing: 0.7 }, { letterSize: 4 }, { lowerExtrude: 5, basePad: 0.5 }, { style: 'balloon' }, { style: 'balloon', lowerBorder: 2, puff: 200, letterSize: 25 }];
   // Each font meets each setting, with a different text every time.
   Object.entries(fonts).forEach(([id, font], i) => settings.forEach((s, j) => {
     const t = texts[(i + j) % texts.length];
     const m = makeStamp(font, t, s);
     assert.equal(m.open, 0); assert.ok(m.volume > 0, `${id} ${t} ${JSON.stringify(s)}`);
   }));
+});
+
+test('balloon letters are half round across a stroke, and flat underneath', () => {
+  const stroke = o => makeStamp(arimo, 'I', { type: 'letters', style: 'balloon', letterSize: 60, ...o });
+  const m = stroke({}), half = m.overall[0] / 2;
+  assert.equal(m.open, 0);
+  near(m.overall[2], half, half * 0.03); // an upright stroke is half a circle
+  for (const x of [0.3, 0.6, 0.85]) { const [low, high] = crossings(m.positions, x * half + 0.001, 0.123); assert.equal(low, 0); near(high, half * Math.sqrt(1 - x * x), half * 0.04); }
+  near(stroke({ puff: 50 }).overall[2], m.overall[2] / 2, 0.01);
+  assert.deepEqual(m.overall.slice(0, 2), makeStamp(arimo, 'I', { type: 'letters', letterSize: 60 }).overall.slice(0, 2)); // same outline as flat letters
+});
+
+test('a balloon stamp keeps its depth, plate and back, with rounded tops', () => {
+  const o = { style: 'balloon', letterSize: 20 }, m = makeStamp(arimo, 'I', o), half = m.text[0] / 2, y = 0.123;
+  assert.equal(m.open, 0); near(m.overall[2], 9);
+  const [low, high] = crossings(m.positions, half * 0.85, y);
+  assert.equal(low, 0); near(high, 9 - half * (1 - Math.sqrt(1 - 0.85 ** 2)), half * 0.05);
+  assert.deepEqual(crossings(m.positions, m.overall[0] / 2 - 1.5, y), [1, 3]);
+  const tall = makeStamp(arimo, 'I', { ...o, extrudeHeight: 0.5 });
+  assert.equal(tall.open, 0); near(tall.overall[2], 3 + half, half * 0.05); // taller than the depth: straight on the plate
 });
 
 test('missing characters and unusable input are reported', () => {

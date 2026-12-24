@@ -3,6 +3,7 @@
 // Lengths are millimetres. Clipper works in whole microns (U units per mm).
 import ClipperLib from 'clipper-lib';
 import cdt2d from 'cdt2d';
+import { balloon } from './balloon.js';
 
 const C = ClipperLib, U = 1000;
 const NZ = C.PolyFillType.pftNonZero, OP = C.ClipType;
@@ -94,11 +95,20 @@ function skin(text, foot, o) {
     if (z1 > z0) for (const p of paths) p.forEach((a, i) => { const b = p[(i + 1) % p.length], a0 = at(a, z0), b0 = at(b, z0), a1 = at(a, z1), b1 = at(b, z1); tri.push(a0, b0, b1, a0, b1, a1); });
   };
 
-  let top = o.extrudeHeight;
-  if (o.type === 'letters') { face(text, 0, false); sides(text, 0, top); face(text, top, true); }
+  let top;
+  const round = o.style === 'balloon' ? balloon(text, o.puff / 100, (ps, mm) => offset(ps, -mm)) : null;
+  const rise = round ? round.points.reduce((m, q) => Math.max(m, q.z), 0) : 0, outline = round ? round.outline : text;
+  // The letters from one height up: straight sides, then a flat or rounded top.
+  const letters = (from, height) => {
+    const edge = from + (round ? Math.max(0, height - rise) : height);
+    sides(outline, from, edge);
+    if (round) for (const t of round.triangles) tri.push(...t.map(i => at(round.points[i], round.points[i].z + edge)));
+    else face(text, edge, true);
+    return edge + rise;
+  };
+  if (o.type === 'letters') { face(outline, 0, false); top = letters(0, round ? 0 : o.extrudeHeight); }
   else {
     const low = o.lowerExtrude, high = low + o.baseHeight, plate = rect(foot);
-    top = high + o.extrudeHeight;
     if (low > 0) {
       // A border that would just touch the text overlaps it by a hair instead, so they join.
       const near = Math.abs(o.lowerBorder - o.basePad) < 0.02 ? o.basePad + 0.02 : o.lowerBorder;
@@ -112,9 +122,8 @@ function skin(text, foot, o) {
       face(edge ? inner : [plate, ...inner], low, false); // the recessed back of the plate
       sides([plate], edge ? 0 : low, high);
     } else { face([plate], 0, false); sides([plate], 0, high); }
-    face([plate, ...text], high, true);
-    sides(text, high, top);
-    face(text, top, true);
+    face([plate, ...outline], high, true);
+    top = letters(high, o.extrudeHeight);
   }
 
   // Every edge must be walked equally often in both directions.
